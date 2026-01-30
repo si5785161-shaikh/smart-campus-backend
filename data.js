@@ -1,10 +1,10 @@
- // Removed duplicated simple schema definitions and exports; using the comprehensive schemas below.
-
-
+// models/data.js
+// Comprehensive schemas for Campus Realtime App
 
 const mongoose = require('mongoose');
 const { Schema } = mongoose;
 
+// -------------------- Enums --------------------
 const STATUS = ['pending', 'open', 'in_progress', 'scheduled', 'completed', 'closed', 'cancelled'];
 const MAINT_STATUS = STATUS;
 const EVENT_STATUS = ['draft', 'scheduled', 'ongoing', 'completed', 'cancelled'];
@@ -13,9 +13,7 @@ const NOTIF_STATUS = ['queued', 'sent', 'read', 'archived'];
 const PRIORITY = ['low', 'medium', 'high', 'critical'];
 const ENERGY_TYPE = ['electricity', 'water', 'gas', 'hvac', 'other'];
 
-/**
- * Maintenance Schema
- */
+// -------------------- Maintenance Schema --------------------
 const MaintenanceSchema = new Schema({
     requestId: { type: String, index: true, unique: true, sparse: true },
     title: { type: String, required: true, trim: true },
@@ -43,9 +41,7 @@ const MaintenanceSchema = new Schema({
     }]
 }, { timestamps: true });
 
-/**
- * Attendance Schema
- */
+// -------------------- Attendance Schema --------------------
 const AttendanceSchema = new Schema({
     studentId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
     courseId: { type: Schema.Types.ObjectId, ref: 'Course' },
@@ -59,16 +55,14 @@ const AttendanceSchema = new Schema({
 
 AttendanceSchema.index({ studentId: 1, date: 1 }, { unique: true, sparse: true });
 
-/**
- * Notification Schema
- */
+// -------------------- Notification Schema --------------------
 const NotificationSchema = new Schema({
     title: { type: String, required: true },
     message: { type: String, required: true },
     type: { type: String, enum: ['info', 'warning', 'alert', 'event', 'maintenance'], default: 'info' },
     priority: { type: String, enum: PRIORITY, default: 'medium' },
     sender: { type: Schema.Types.ObjectId, ref: 'User' },
-    recipients: [{ type: Schema.Types.ObjectId, ref: 'User' }], // can be many users or group references in app logic
+    recipients: [{ type: Schema.Types.ObjectId, ref: 'User' }],
     readBy: [{ type: Schema.Types.ObjectId, ref: 'User' }],
     status: { type: String, enum: NOTIF_STATUS, default: 'queued' },
     scheduledAt: Date,
@@ -77,9 +71,7 @@ const NotificationSchema = new Schema({
     meta: Schema.Types.Mixed
 }, { timestamps: true });
 
-/**
- * Event Schema
- */
+// -------------------- Event Schema --------------------
 const EventSchema = new Schema({
     title: { type: String, required: true },
     description: String,
@@ -104,9 +96,7 @@ const EventSchema = new Schema({
 
 EventSchema.index({ startAt: 1, endAt: 1 });
 
-/**
- * Energy Schema
- */
+// -------------------- Energy Schema --------------------
 const EnergySchema = new Schema({
     meterId: { type: String, required: true, index: true },
     buildingId: { type: Schema.Types.ObjectId, ref: 'Building' },
@@ -123,9 +113,7 @@ const EnergySchema = new Schema({
 
 EnergySchema.index({ meterId: 1, recordedAt: -1 });
 
-/**
- * Export models
- */
+// -------------------- Export Models --------------------
 const Maintenance = mongoose.model('Maintenance', MaintenanceSchema);
 const Attendance = mongoose.model('Attendance', AttendanceSchema);
 const Notification = mongoose.model('Notification', NotificationSchema);
