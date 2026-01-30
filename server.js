@@ -1,4 +1,4 @@
-// server.js - Single-file Node.js Express + Socket.IO campus real-time server
+// server.js - Node.js Express + Socket.IO campus real-time server
 require("dotenv").config();
 const express = require("express");
 const http = require("http");
@@ -13,81 +13,50 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
-// Simple health route
+// Health check route
 app.get("/", (_req, res) => res.json({ status: "Campus realtime server running" }));
 
-// Generic API endpoints that will emit realtime events via Socket.IO.
-// Note: req.io is attached after io is created below.
-app.post("/api/maintenance", (req, res) => {
-    const payload = req.body || {};
-    const room = payload.room; // optional target room
-    const channel = "maintenance:update";
-    if (room) req.io.to(room).emit(channel, payload);
-    else req.io.emit(channel, payload);
-    return res.status(200).json({ emitted: channel, payload });
-});
+// Generic API endpoints emitting realtime events via Socket.IO
+const createEndpoint = (path, channel) => {
+    app.post(path, (req, res) => {
+        const payload = req.body || {};
+        const room = payload.room;
+        if (room) req.io.to(room).emit(channel, payload);
+        else req.io.emit(channel, payload);
+        return res.status(200).json({ emitted: channel, payload });
+    });
+};
 
-app.post("/api/attendance", (req, res) => {
-    const payload = req.body || {};
-    const room = payload.room;
-    const channel = "attendance:update";
-    if (room) req.io.to(room).emit(channel, payload);
-    else req.io.emit(channel, payload);
-    return res.status(200).json({ emitted: channel, payload });
-});
-
-app.post("/api/notifications", (req, res) => {
-    const payload = req.body || {};
-    const room = payload.room;
-    const channel = "notification:new";
-    if (room) req.io.to(room).emit(channel, payload);
-    else req.io.emit(channel, payload);
-    return res.status(200).json({ emitted: channel, payload });
-});
-
-app.post("/api/events", (req, res) => {
-    const payload = req.body || {};
-    const room = payload.room;
-    const channel = "event:update";
-    if (room) req.io.to(room).emit(channel, payload);
-    else req.io.emit(channel, payload);
-    return res.status(200).json({ emitted: channel, payload });
-});
-
-app.post("/api/energy", (req, res) => {
-    const payload = req.body || {};
-    const room = payload.room;
-    const channel = "energy:update";
-    if (room) req.io.to(room).emit(channel, payload);
-    else req.io.emit(channel, payload);
-    return res.status(200).json({ emitted: channel, payload });
-});
+// Define endpoints
+createEndpoint("/api/maintenance", "maintenance:update");
+createEndpoint("/api/attendance", "attendance:update");
+createEndpoint("/api/notifications", "notification:new");
+createEndpoint("/api/events", "event:update");
+createEndpoint("/api/energy", "energy:update");
 
 // Create HTTP server and attach Socket.IO
 const server = http.createServer(app);
-const io = new Server(server, {
-    cors: { origin: "*" },
-});
+const io = new Server(server, { cors: { origin: "*" } });
 
-// Expose io instance to routes via middleware (use _res to avoid unused-var linter)
+// Attach io instance to requests
 app.use((req, _res, next) => {
     req.io = io;
     next();
 });
 
-// If you have a routes file that expects req.io, this ensures it's available
+// Optional: load external routes
 try {
     const apiRoutes = require("./routes/api");
     app.use("/api", apiRoutes);
-} catch (e) {
-    // If routes/api doesn't exist, continue without failing
+} catch (_) {
+    console.log("No additional API routes found, skipping.");
 }
 
 // Socket.IO connection handling
 io.on("connection", (socket) => {
     console.log(`Socket connected: ${socket.id}`);
 
-    // Allow clients to join "rooms" (e.g., building IDs, classes, groups)
+    // Join/Leave rooms
     socket.on("joinRoom", (room) => {
         if (!room) return;
         socket.join(room);
@@ -100,35 +69,14 @@ io.on("connection", (socket) => {
         socket.emit("leftRoom", { room });
     });
 
-    // Client-to-server events that server rebroadcasts to other clients
-    socket.on("maintenance:update", (data) => {
-        const room = data && data.room;
-        if (room) socket.to(room).emit("maintenance:update", data);
-        else socket.broadcast.emit("maintenance:update", data);
-    });
-
-    socket.on("attendance:update", (data) => {
-        const room = data && data.room;
-        if (room) socket.to(room).emit("attendance:update", data);
-        else socket.broadcast.emit("attendance:update", data);
-    });
-
-    socket.on("notification:new", (data) => {
-        const room = data && data.room;
-        if (room) socket.to(room).emit("notification:new", data);
-        else socket.broadcast.emit("notification:new", data);
-    });
-
-    socket.on("event:update", (data) => {
-        const room = data && data.room;
-        if (room) socket.to(room).emit("event:update", data);
-        else socket.broadcast.emit("event:update", data);
-    });
-
-    socket.on("energy:update", (data) => {
-        const room = data && data.room;
-        if (room) socket.to(room).emit("energy:update", data);
-        else socket.broadcast.emit("energy:update", data);
+    // Re-broadcast events
+    const events = ["maintenance:update", "attendance:update", "notification:new", "event:update", "energy:update"];
+    events.forEach((event) => {
+        socket.on(event, (data) => {
+            const room = data?.room;
+            if (room) socket.to(room).emit(event, data);
+            else socket.broadcast.emit(event, data);
+        });
     });
 
     socket.on("disconnect", (reason) => {
@@ -139,27 +87,27 @@ io.on("connection", (socket) => {
 // Connect to MongoDB and start server
 (async function start() {
     try {
-        await mongoose.connect(MONGO_URI, {
-            useNewUrlParser: true,
-            useUnifiedTopology: true,
-        });
-        console.log("Connected to MongoDB");
+        await mongoose.connect(MONGO_URI);
+        console.log("✅ MongoDB connected");
 
         server.listen(PORT, () => {
-            console.log(`Server listening on port ${PORT}`);
+            console.log(`✅ Server listening on port ${PORT}`);
         });
     } catch (err) {
-        console.error("Failed to start server:", err);
+        console.error("❌ Failed to start server:", err);
         process.exit(1);
     }
 })();
 
 // Graceful shutdown
-process.on("SIGINT", async () => {
-    console.log("Shutting down...");
+const shutdown = async () => {
+    console.log("⚡ Shutting down...");
     await mongoose.disconnect();
     server.close(() => {
-        console.log("HTTP server closed");
+        console.log("✅ HTTP server closed");
         process.exit(0);
     });
-});
+};
+
+process.on("SIGINT", shutdown);
+process.on("SIGTERM", shutdown);
