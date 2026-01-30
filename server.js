@@ -6,23 +6,33 @@ const { Server } = require("socket.io");
 const cors = require("cors");
 const mongoose = require("mongoose");
 
-const MONGO_URI = process.env.MONGO_URI || "mongodb://localhost:27017/campus";
 const PORT = process.env.PORT || 5000;
+const MONGO_URI = process.env.MONGODB_URI; 
+
+if (!MONGO_URI) {
+    console.error("❌ MONGODB_URI is not defined");
+    process.exit(1);
+}
 
 const app = express();
 app.use(cors());
 app.use(express.json());
 
 // Health check route
-app.get("/", (_req, res) => res.json({ status: "Campus realtime server running" }));
+app.get("/", (_req, res) =>
+    res.json({ status: "Campus realtime server running" })
+);
+
+// Attach io later
+let io;
 
 // Generic API endpoints emitting realtime events via Socket.IO
 const createEndpoint = (path, channel) => {
     app.post(path, (req, res) => {
         const payload = req.body || {};
         const room = payload.room;
-        if (room) req.io.to(room).emit(channel, payload);
-        else req.io.emit(channel, payload);
+        if (room) io.to(room).emit(channel, payload);
+        else io.emit(channel, payload);
         return res.status(200).json({ emitted: channel, payload });
     });
 };
@@ -36,19 +46,13 @@ createEndpoint("/api/energy", "energy:update");
 
 // Create HTTP server and attach Socket.IO
 const server = http.createServer(app);
-const io = new Server(server, { cors: { origin: "*" } });
-
-// Attach io instance to requests
-app.use((req, _res, next) => {
-    req.io = io;
-    next();
-});
+io = new Server(server, { cors: { origin: "*" } });
 
 // Optional: load external routes
 try {
     const apiRoutes = require("./routes/api");
     app.use("/api", apiRoutes);
-} catch (_) {
+} catch {
     console.log("No additional API routes found, skipping.");
 }
 
@@ -56,7 +60,6 @@ try {
 io.on("connection", (socket) => {
     console.log(`Socket connected: ${socket.id}`);
 
-    // Join/Leave rooms
     socket.on("joinRoom", (room) => {
         if (!room) return;
         socket.join(room);
@@ -69,8 +72,14 @@ io.on("connection", (socket) => {
         socket.emit("leftRoom", { room });
     });
 
-    // Re-broadcast events
-    const events = ["maintenance:update", "attendance:update", "notification:new", "event:update", "energy:update"];
+    const events = [
+        "maintenance:update",
+        "attendance:update",
+        "notification:new",
+        "event:update",
+        "energy:update",
+    ];
+
     events.forEach((event) => {
         socket.on(event, (data) => {
             const room = data?.room;
